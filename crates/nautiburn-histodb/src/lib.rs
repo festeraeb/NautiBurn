@@ -23,6 +23,7 @@ mod schema;
 pub mod consolidate;
 pub mod envelope;
 pub mod pamp;
+pub mod refit;
 
 use std::path::Path;
 

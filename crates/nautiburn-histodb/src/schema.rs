@@ -243,6 +243,10 @@ pub enum HistDbError {
     #[error("sqlite: {0}")]
     Sqlite(#[from] rusqlite::Error),
 
+    /// File or export failure outside SQLite.
+    #[error("{0}")]
+    Other(String),
+
     /// The posted `schema_version` is not the one this build understands.
     #[error("unsupported schema_version {got}, this build speaks {expected}")]
     SchemaVersion { got: i64, expected: i64 },

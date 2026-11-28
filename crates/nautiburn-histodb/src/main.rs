@@ -96,6 +96,53 @@ fn main() -> ExitCode {
         };
     }
 
+    // Finish the rule set in place: build rules for groups with kept rows, export a cold-storage
+    // sample, and release the raw rows the new rules predict. Nothing is deleted with --dry-run.
+    if cmd == "refit" {
+        let mut db = None;
+        let mut o = nautiburn_histodb::refit::RefitOpts {
+            keep_frac: 0.5, min_requests: 30, max_keep: 0.25, version: String::new(), dry_run: false,
+            export_dir: None, export_per_group: 200, only_model: None,
+        };
+        while let Some(a) = args.next() {
+            match a.as_str() {
+                "--db" => db = args.next().map(PathBuf::from),
+                "--keep-frac" => o.keep_frac = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.5),
+                "--min-requests" => o.min_requests = args.next().and_then(|v| v.parse().ok()).unwrap_or(30),
+                "--max-keep" => o.max_keep = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.25),
+                "--version" => o.version = args.next().unwrap_or_default(),
+                "--dry-run" => o.dry_run = true,
+                "--export" => o.export_dir = args.next().map(PathBuf::from),
+                "--export-per-group" => o.export_per_group = args.next().and_then(|v| v.parse().ok()).unwrap_or(200),
+                "--model" => o.only_model = args.next(),
+                other => {
+                    eprintln!("refit: unknown arg {other}");
+                    return ExitCode::from(2);
+                }
+            }
+        }
+        let Some(db) = db else {
+            eprintln!("refit needs --db FILE [--version NAME] [--dry-run] [--export DIR] [--export-per-group N] [--keep-frac F] [--min-requests N] [--max-keep F] [--model ID]");
+            return ExitCode::from(2);
+        };
+        if o.version.is_empty() {
+            eprintln!("refit needs --version NAME (e.g. r20261128)");
+            return ExitCode::from(2);
+        }
+        return match nautiburn_histodb::refit::refit(&db, &o) {
+            Ok(reps) => {
+                let acc = reps.iter().filter(|r| r.accepted).count();
+                println!("refit: {} groups, {} accepted, {} requests released{}", reps.len(), acc,
+                    reps.iter().map(|r| if o.dry_run { r.would_release } else { r.released }).sum::<usize>(), if o.dry_run { " (dry run: nothing changed)" } else { "" });
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("refit failed: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
     if cmd != "ingest" {
         return usage();
     }
